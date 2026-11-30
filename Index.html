@@ -1,0 +1,1759 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestor de Turnos - STS Mantenimiento</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS CDN para lectura dinámica de archivos Excel (.xlsx) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .fade-in {
+      animation: fadeIn 0.25s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e2e8f0;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+    .watermark-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      pointer-events: none;
+      user-select: none;
+      opacity: 0.045;
+      background-repeat: repeat;
+      background-size: 320px 210px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='210' viewBox='0 0 320 210'%3E%3Cg transform='rotate(-26 160 105)'%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='Inter, system-ui, -apple-system, sans-serif' font-size='18' font-weight='800' letter-spacing='1.2' fill='%230f172a'%3EBy Ing John Rinc%C3%B3n%3C/text%3E%3C/g%3E%3C/svg%3E");
+    }
+    @media print {
+      .watermark-overlay {
+        opacity: 0.08 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-100 text-slate-900 antialiased">
+
+  <!-- Patrón diagonal de marca de agua -->
+  <div class="watermark-overlay" aria-hidden="true"></div>
+
+  <!-- Sello distintivo fijo en esquina inferior derecha -->
+  <div class="fixed bottom-3 right-3 z-40 pointer-events-none select-none hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 backdrop-blur-xs border border-slate-200/80 shadow-xs text-[11px] font-semibold text-slate-500">
+    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+    <span>By Ing John Rincón</span>
+  </div>
+
+  <!-- Barra de Notificación / Toast -->
+  <div id="toast-container" class="fixed bottom-12 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Encabezado Principal -->
+  <header class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-lg border-b border-indigo-900/50 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="flex items-center gap-3 w-full sm:w-auto">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center shadow-inner shadow-indigo-400/30 shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white leading-tight">Gestor de Turnos <span class="text-indigo-400">STS Mantenimiento</span></h1>
+          <div class="flex flex-wrap items-center gap-2 mt-0.5">
+            <p class="text-xs text-slate-300" id="header-subtitle">Programación Operativa • Noviembre - Diciembre 2026</p>
+            <span id="header-date-range" class="text-[11px] font-semibold bg-indigo-900/80 text-indigo-200 border border-indigo-700/70 px-2 py-0.5 rounded-md">
+              16/11/2026 – 13/12/2026
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Acciones Globales -->
+      <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+        <button onclick="toggleModalConvenciones(true)" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-medium border border-slate-700 transition cursor-pointer">
+          <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>Convenciones T1–T13</span>
+        </button>
+
+        <label for="excel-upload" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-medium shadow-sm transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Cargar Excel (.xlsx)</span>
+          <input type="file" id="excel-upload" accept=".xlsx,.xls" class="hidden" onchange="handleExcelUpload(event)" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenido Principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Panel Superior: Selección de Técnico + Perfil y Métricas -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        
+        <!-- Selector y Buscador de Técnico -->
+        <div class="lg:col-span-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <label for="tech-search" class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Seleccionar Técnico</label>
+            <span id="tech-counter-badge" class="text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
+              13 técnicos cargados
+            </span>
+          </div>
+          
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 pointer-events-none">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </span>
+            <input type="text" id="tech-search" placeholder="Filtrar por nombre o cédula..." oninput="filterTechnicians()" class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" />
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button onclick="navigateTechnician(-1)" title="Técnico anterior" class="p-2.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 border border-slate-200 transition shrink-0 cursor-pointer">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+
+            <select id="tech-select" onchange="selectTechnicianByIndex(this.value)" class="w-full py-2.5 px-3 text-sm font-semibold text-slate-800 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-xs cursor-pointer">
+            </select>
+
+            <button onclick="navigateTechnician(1)" title="Siguiente técnico" class="p-2.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 border border-slate-200 transition shrink-0 cursor-pointer">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tarjeta de Perfil del Técnico y Métricas -->
+        <div class="lg:col-span-7 bg-gradient-to-br from-slate-50 to-indigo-50/40 rounded-2xl p-4 sm:p-5 border border-slate-200/80 flex flex-col justify-between gap-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3.5">
+              <div id="tech-avatar" class="w-12 h-12 rounded-2xl bg-indigo-600 text-white font-bold text-lg flex items-center justify-center shadow-md shrink-0">
+                AD
+              </div>
+              <div>
+                <h2 id="tech-name" class="text-base sm:text-lg font-bold text-slate-900 leading-snug">ARIANNA DAZA</h2>
+                <div class="flex flex-wrap items-center gap-2 mt-0.5">
+                  <span class="inline-flex items-center gap-1 text-xs font-medium text-slate-600 bg-white px-2.5 py-0.5 rounded-lg border border-slate-200">
+                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
+                    </svg>
+                    CC: <strong id="tech-id" class="text-slate-800">1010142810</strong>
+                  </span>
+                  <span id="metrics-scope-badge" class="text-xs font-semibold text-indigo-700 bg-indigo-100/80 px-2.5 py-0.5 rounded-lg">
+                    Resumen SEM 48
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Pestañas de Modo de Vista -->
+            <div class="inline-flex p-1 bg-slate-200/80 rounded-xl self-start sm:self-center">
+              <button id="tab-weekly" onclick="switchView('weekly')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-indigo-700 shadow-xs">
+                Vista Semanal
+              </button>
+              <button id="tab-daily" onclick="switchView('daily')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900">
+                Vista Diaria Detallada
+              </button>
+            </div>
+          </div>
+
+          <!-- KPIs / Métricas Resumen -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-200/70">
+            <div class="bg-white rounded-xl p-2.5 border border-slate-100 shadow-2xs">
+              <p class="text-[11px] font-medium text-slate-500">Horas Totales</p>
+              <div class="flex items-baseline gap-1.5 mt-0.5">
+                <p id="kpi-hours" class="text-lg font-extrabold text-indigo-600">35h</p>
+                <span id="kpi-extra-badge" class="hidden text-[10px] font-bold text-rose-700 bg-rose-100 px-1.5 py-0.2 rounded-md">+0h ext</span>
+              </div>
+            </div>
+            <div class="bg-white rounded-xl p-2.5 border border-slate-100 shadow-2xs">
+              <p class="text-[11px] font-medium text-slate-500">Días Laborados</p>
+              <p id="kpi-workdays" class="text-lg font-extrabold text-emerald-600 mt-0.5">5 días</p>
+            </div>
+            <div class="bg-white rounded-xl p-2.5 border border-slate-100 shadow-2xs">
+              <p class="text-[11px] font-medium text-slate-500">Días Descanso (D)</p>
+              <p id="kpi-restdays" class="text-lg font-extrabold text-slate-700 mt-0.5">2 días</p>
+            </div>
+            <div class="bg-white rounded-xl p-2.5 border border-slate-100 shadow-2xs">
+              <p class="text-[11px] font-medium text-slate-500">Novedades / Notas</p>
+              <p id="kpi-novelties" class="text-lg font-extrabold text-amber-600 mt-0.5">0</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- VISTA 1: VISTA SEMANAL                     -->
+    <!-- ========================================== -->
+    <section id="view-weekly" class="space-y-5 fade-in">
+      <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-sm font-semibold text-slate-700">
+          <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>Periodo de Consulta:</span>
+        </div>
+        <div id="week-selector-container" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- Leyenda Visual Rápida de Franjas -->
+      <div class="flex flex-wrap items-center gap-2.5 text-xs text-slate-600 px-1">
+        <span class="font-semibold text-slate-700">Franjas:</span>
+        <span class="inline-flex items-center gap-1.5 bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full font-medium">
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span> Madrugada / Mañana (T1–T6)
+        </span>
+        <span class="inline-flex items-center gap-1.5 bg-orange-50 text-orange-800 border border-orange-200 px-2.5 py-1 rounded-full font-medium">
+          <span class="w-2 h-2 rounded-full bg-orange-500"></span> Tarde (T7–T9)
+        </span>
+        <span class="inline-flex items-center gap-1.5 bg-indigo-950 text-indigo-100 border border-indigo-800 px-2.5 py-1 rounded-full font-medium">
+          <span class="w-2 h-2 rounded-full bg-indigo-400"></span> Noche (T10–T13)
+        </span>
+        <span class="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full font-medium">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Descanso (D)
+        </span>
+        <span class="inline-flex items-center gap-1.5 bg-rose-50 text-rose-800 border border-rose-200 px-2.5 py-1 rounded-full font-medium">
+          <span class="w-2 h-2 rounded-full bg-rose-500"></span> Hora Extra / Novedad
+        </span>
+      </div>
+
+      <div id="weekly-cards-container" class="space-y-6"></div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- VISTA 2: VISTA DIARIA DETALLADA            -->
+    <!-- ========================================== -->
+    <section id="view-daily" class="hidden space-y-6 fade-in">
+      <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <button onclick="navigateDay(-1)" id="btn-prev-day" class="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 font-semibold text-sm border border-slate-200 transition cursor-pointer disabled:opacity-40 disabled:pointer-events-none">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+          <span>Día Anterior</span>
+        </button>
+
+        <div class="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto">
+          <label for="daily-date-select" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Fecha Seleccionada:</label>
+          <select id="daily-date-select" onchange="selectDayByIndex(this.value)" class="w-full sm:w-auto py-2 px-3.5 rounded-xl border border-slate-300 bg-slate-50 font-bold text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+          </select>
+        </div>
+
+        <button onclick="navigateDay(1)" id="btn-next-day" class="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 font-semibold text-sm border border-slate-200 transition cursor-pointer disabled:opacity-40 disabled:pointer-events-none">
+          <span>Día Siguiente</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="daily-hero-card" class="bg-white rounded-3xl shadow-md border border-slate-200/90 overflow-hidden"></div>
+
+      <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-5 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+              <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+              </svg>
+              <span>Compañeros en turno este día</span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">Coordinación operativa: técnicos con el mismo turno o activos en esta fecha</p>
+          </div>
+          <span id="coworkers-count-badge" class="text-xs font-semibold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full self-start sm:self-center">
+            0 técnicos
+          </span>
+        </div>
+
+        <div id="coworkers-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal: Tabla de Convenciones de Turnos T1 - T13 -->
+  <div id="modal-convenciones" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden fade-in">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <h3 class="font-bold text-base sm:text-lg">Tabla de Convenciones de Turnos (T1 – T13)</h3>
+        </div>
+        <button onclick="toggleModalConvenciones(false)" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 text-xs uppercase tracking-wider border-b border-slate-200">
+                <th class="py-2.5 px-3.5 font-bold">Código</th>
+                <th class="py-2.5 px-3.5 font-bold">Franja</th>
+                <th class="py-2.5 px-3.5 font-bold">Hora Inicio</th>
+                <th class="py-2.5 px-3.5 font-bold">Hora Fin</th>
+                <th class="py-2.5 px-3.5 font-bold text-center">Almuerzo</th>
+                <th class="py-2.5 px-3.5 font-bold text-center">Horas</th>
+              </tr>
+            </thead>
+            <tbody id="convenciones-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+            <span class="font-bold text-emerald-800 text-sm">D — Descanso</span>
+            <p class="text-xs text-emerald-700 mt-0.5">Día libre programado sin labor operativa.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-cyan-50 border border-cyan-200">
+            <span class="font-bold text-cyan-800 text-sm">VAC — Vacaciones</span>
+            <p class="text-xs text-cyan-700 mt-0.5">Periodo de vacaciones remuneradas.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-pink-50 border border-pink-200">
+            <span class="font-bold text-pink-800 text-sm">CUM — Cumpleaños</span>
+            <p class="text-xs text-pink-700 mt-0.5">Día libre otorgado por cumpleaños.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button onclick="toggleModalConvenciones(false)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer">
+          Entendido
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pie de página -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+      <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+        <span>Gestor de Turnos • STS Mantenimiento</span>
+        <span class="text-slate-300">|</span>
+        <span class="font-semibold text-indigo-600">By Ing John Rincón</span>
+      </div>
+      <span>Soporta carga dinámica de archivos Excel (.xlsx) con hojas HORARIOS / PROGRAMACION y TURNOS</span>
+    </div>
+  </footer>
+
+  <!-- Script Principal -->
+  <script>
+    // =========================================================================
+    // 1. DATOS EMBEBIDOS INICIALES
+    // =========================================================================
+    let scheduleData = {
+      "turnos": {
+        "T1": {"inicio": "00:00", "fin": "07:00", "almuerzo": "NO", "horas": 7},
+        "T2": {"inicio": "05:00", "fin": "12:00", "almuerzo": "NO", "horas": 7},
+        "T3": {"inicio": "06:00", "fin": "13:00", "almuerzo": "NO", "horas": 7},
+        "T4": {"inicio": "07:00", "fin": "14:00", "almuerzo": "NO", "horas": 7},
+        "T5": {"inicio": "08:00", "fin": "16:00", "almuerzo": "SI", "horas": 7},
+        "T6": {"inicio": "09:00", "fin": "17:00", "almuerzo": "SI", "horas": 7},
+        "T7": {"inicio": "13:00", "fin": "20:00", "almuerzo": "NO", "horas": 7},
+        "T8": {"inicio": "14:00", "fin": "21:00", "almuerzo": "NO", "horas": 7},
+        "T9": {"inicio": "15:00", "fin": "22:00", "almuerzo": "NO", "horas": 7},
+        "T10": {"inicio": "20:00", "fin": "04:00", "almuerzo": "SI", "horas": 7},
+        "T11": {"inicio": "21:00", "fin": "04:00", "almuerzo": "NO", "horas": 7},
+        "T12": {"inicio": "22:00", "fin": "05:00", "almuerzo": "NO", "horas": 7},
+        "T13": {"inicio": "23:00", "fin": "06:00", "almuerzo": "NO", "horas": 7}
+      },
+      "fechas": [
+        {"week": "SEM 47", "dayNum": "16", "dayName": "L", "date": "2026-11-16"},
+        {"week": "SEM 47", "dayNum": "17", "dayName": "M", "date": "2026-11-17"},
+        {"week": "SEM 47", "dayNum": "18", "dayName": "MI", "date": "2026-11-18"},
+        {"week": "SEM 47", "dayNum": "19", "dayName": "J", "date": "2026-11-19"},
+        {"week": "SEM 47", "dayNum": "20", "dayName": "V", "date": "2026-11-20"},
+        {"week": "SEM 47", "dayNum": "21", "dayName": "S", "date": "2026-11-21"},
+        {"week": "SEM 47", "dayNum": "22", "dayName": "D", "date": "2026-11-22"},
+        {"week": "SEM 48", "dayNum": "23", "dayName": "L", "date": "2026-11-23"},
+        {"week": "SEM 48", "dayNum": "24", "dayName": "M", "date": "2026-11-24"},
+        {"week": "SEM 48", "dayNum": "25", "dayName": "MI", "date": "2026-11-25"},
+        {"week": "SEM 48", "dayNum": "26", "dayName": "J", "date": "2026-11-26"},
+        {"week": "SEM 48", "dayNum": "27", "dayName": "V", "date": "2026-11-27"},
+        {"week": "SEM 48", "dayNum": "28", "dayName": "S", "date": "2026-11-28"},
+        {"week": "SEM 48", "dayNum": "29", "dayName": "D", "date": "2026-11-29"},
+        {"week": "SEM 49", "dayNum": "30", "dayName": "L", "date": "2026-11-30"},
+        {"week": "SEM 49", "dayNum": "1", "dayName": "M", "date": "2026-12-01"},
+        {"week": "SEM 49", "dayNum": "2", "dayName": "MI", "date": "2026-12-02"},
+        {"week": "SEM 49", "dayNum": "3", "dayName": "J", "date": "2026-12-03"},
+        {"week": "SEM 49", "dayNum": "4", "dayName": "V", "date": "2026-12-04"},
+        {"week": "SEM 49", "dayNum": "5", "dayName": "S", "date": "2026-12-05"},
+        {"week": "SEM 49", "dayNum": "6", "dayName": "D", "date": "2026-12-06"},
+        {"week": "SEM 50", "dayNum": "7", "dayName": "L", "date": "2026-12-07"},
+        {"week": "SEM 50", "dayNum": "8", "dayName": "M", "date": "2026-12-08"},
+        {"week": "SEM 50", "dayNum": "9", "dayName": "MI", "date": "2026-12-09"},
+        {"week": "SEM 50", "dayNum": "10", "dayName": "J", "date": "2026-12-10"},
+        {"week": "SEM 50", "dayNum": "11", "dayName": "V", "date": "2026-12-11"},
+        {"week": "SEM 50", "dayNum": "12", "dayName": "S", "date": "2026-12-12"},
+        {"week": "SEM 50", "dayNum": "13", "dayName": "D", "date": "2026-12-13"}
+      ],
+      "tecnicos": [
+        {"nombre": "ARIANNA DAZA", "cedula": "1010142810", "turnos": ["D", "T4", "T4", "T4", "T4", "T3\n06:00 - 13:00\n+1h extra 13:00-14:00", "D", "T2", "T2", "T2", "T2", "T2", "D", "T1", "T13", "T13", "T13", "T13", "T13", "T12\n22:00 - 05:00\n+1h extra 05:00-06:00", "D", "T12", "T12", "T12", "T12", "T12", "D", "D\nDía de la familia - Mundo Aventura"]},
+        {"nombre": "MIGUEL ALEJANDRO PEÑALOZA RODRIGUEZ", "cedula": "1013653998", "turnos": ["D", "T12", "T12", "T12", "T12", "D", "T11", "T12", "T12", "T12", "T12", "T12", "D", "D", "T5", "T5", "T5", "T5", "T5", "D", "T3\n06:00 - 13:00\n+1h extra 13:00-14:00", "T2", "T2", "T2", "T2", "T2", "T3\n06:00 - 13:00\n+1h extra 13:00-14:00", "D\nDía de la familia - Mundo Aventura"]},
+        {"nombre": "CRISTIAN QUIÑONEZ REINOSO", "cedula": "1016088482", "turnos": ["D", "VAC", "VAC", "T12", "T12", "D", "T12", "T12", "T12", "T12", "T12", "T12", "D", "D", "T2", "T2", "T2", "T2", "T2", "T3\n06:00 - 13:00\n+1h extra 13:00-14:00", "D\nDía de la familia - Mundo Aventura", "T5", "T5", "T5", "T5", "T5", "D", "T11"]},
+        {"nombre": "PABLO ENRIQUE SAMPER GALVIS", "cedula": "1006993441", "turnos": ["T8", "T4", "T4", "T4", "T4", "D", "T8", "T9", "T9", "T9", "T9", "T9", "T8\n14:00 - 21:00\n+1h extra 21:00-22:00", "D", "T12", "T12", "T12", "T12", "T12", "D", "T11", "T13", "T13", "T13", "T13", "T13", "D", "D\nDía de la familia - Mundo Aventura"]},
+        {"nombre": "NEYDER FABIAN MORENO MENDOZA", "cedula": "1233488349", "turnos": ["T12", "T12", "T12", "T12", "T12", "D", "D", "T5", "T5", "T5", "T5", "T5", "D", "T3\n06:00 - 13:00\n+1h extra 13:00-14:00", "T4", "T4", "T4", "T4", "T4", "D", "D\nDía de la familia - Mundo Aventura", "T12", "T12", "T12", "T12", "T12", "T12\n22:00 - 05:00\n+1h extra 05:00-06:00", "D"]},
+        {"nombre": "IVAN MAURICIO GOMEZ MEDINA", "cedula": "1023871032", "turnos": ["D", "T9", "T9", "T9", "T9", "T8\n14:00 - 21:00\n+1h extra 21:00-22:00", "D", "T13", "T13", "T13", "T13", "T13", "D", "T11", "T12", "T12", "T12", "T12", "T12", "D", "D\nDía de la familia - Mundo Aventura", "T4", "T2", "T4", "T4", "T4", "D", "T3\n06:00 - 13:00\n+1h extra 13:00-14:00"]},
+        {"nombre": "JHON SEBASTIAN SAENZ JIMENEZ", "cedula": "1001171649", "turnos": ["D", "T12", "T12", "T12", "T12", "T12\n22:00 - 05:00\n+1h extra 05:00-06:00", "D", "T12", "T12", "T12", "CUM", "T12", "D", "D", "T9", "T9", "T9", "T9", "T9", "T8\n14:00 - 21:00\n+1h extra 21:00-22:00", "D\nDía de la familia - Mundo Aventura", "T4", "T4", "T4", "T4", "T4", "D", "T8"]},
+        {"nombre": "YONATAN YAIRTH BONILLA PEÑA", "cedula": "1000273942", "turnos": ["T3\n06:00 - 13:00\n+1h extra 13:00-14:00", "T5", "T5", "T5", "T5", "D", "T3\n06:00 - 13:00\n+1h extra 13:00-14:00", "T4", "T4", "T4", "T4", "T4", "D", "T8", "T12", "T12", "T12", "T12", "T12", "D", "T12", "T12", "T12", "T12", "T12", "T12", "D", "D\nDía de la familia - Mundo Aventura"]},
+        {"nombre": "CARLOS ARLEY CRUZ VARGAS", "cedula": "1030677515", "turnos": ["D", "T2", "T2", "T2", "T2", "D", "T1", "T12", "T12", "T12", "T12", "T12", "T12\n22:00 - 05:00\n+1h extra 05:00-06:00", "D", "T12", "T12", "T12", "T12", "T12", "D", "D\nDía de la familia - Mundo Aventura", "T9", "T9", "T9", "T9", "T9", "T8\n14:00 - 21:00\n+1h extra 21:00-22:00", "D"]},
+        {"nombre": "SANTIAGO LEON RUIZ", "cedula": "1030693844", "turnos": ["T11", "T12", "T12", "T12", "T12", "D", "D", "D", "T5", "T5", "T5", "T5", "T3\n06:00 - 13:00\n+1h extra 13:00-14:00", "D", "T4", "T4", "T4", "T4", "T4", "D", "T8", "T12", "T12", "T12", "T12", "T12", "D", "D\nDía de la familia - Mundo Aventura"]},
+        {"nombre": "DIEGO ALEXANDER BELTRAN", "cedula": "1022425769", "turnos": ["D", "T8", "T8", "T8", "T8", "T8", "D", "T8", "T8", "T8", "T8", "T8", "T2", "D", "T2", "T2", "T2", "T2", "T2", "T2", "D\nDía de la familia - Mundo Aventura", "T2", "T2", "T2", "T2", "T2", "D", "T12"]},
+        {"nombre": "RICARDO BARON", "cedula": "80149601", "turnos": ["T12", "T12", "T12", "T12", "T12", "D", "T12", "T12", "T12", "T12", "T12", "T12", "D", "D", "T8", "T8", "T8", "T8", "T8", "T8", "D", "T8", "T8", "T8", "T8", "T8", "T2", "D\nDía de la familia - Mundo Aventura"]},
+        {"nombre": "JHON JAIRO RINCON VILLAMIL", "cedula": "1076650514", "turnos": ["D", "T2", "T2", "T2", "T2", "T3", "D", "T2", "T2", "T2", "T2", "T2", "D", "T12", "T12", "T12", "T12", "T12", "T12", "D", "D\nDía de la familia - Mundo Aventura", "T12", "T12", "T12", "T12", "T12", "D", "D"]}
+      ]
+    };
+
+    // =========================================================================
+    // 2. ESTADO DE LA APLICACIÓN
+    // =========================================================================
+    let state = {
+      selectedTechIndex: 0,
+      filteredTechIndices: [],
+      currentView: 'weekly',
+      selectedWeek: 'SEM 48',
+      selectedDayIndex: 12
+    };
+
+    // =========================================================================
+    // 3. PARSER DE CELDAS MULTILÍNEA Y UTILIDADES DE FORMATO
+    // =========================================================================
+    const DAY_FULL_NAMES = {
+      'L': 'Lunes',
+      'M': 'Martes',
+      'MI': 'Miércoles',
+      'J': 'Jueves',
+      'V': 'Viernes',
+      'S': 'Sábado',
+      'D': 'Domingo'
+    };
+
+    const MONTH_SHORT_NAMES = [
+      'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
+      'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'
+    ];
+
+    function parseShiftCell(rawValue) {
+      const str = String(rawValue || '').trim();
+      if (!str) {
+        return { code: 'D', extraHours: 0, extraText: '', note: '', customRange: null };
+      }
+
+      const lines = str
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean);
+
+      const firstLineTokens = lines[0].split(/\s+/);
+      const code = firstLineTokens[0].toUpperCase();
+
+      let extraHours = 0;
+      let extraText = '';
+      let customRange = null;
+      const notes = [];
+
+      if (firstLineTokens.length > 1) {
+        const restFirstLine = firstLineTokens.slice(1).join(' ');
+        if (!/^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$/.test(restFirstLine)) {
+          notes.push(restFirstLine);
+        }
+      }
+
+      for (let i = 1; i < lines.length; i++) {
+        const line = lines[i];
+
+        const rangeMatch = line.match(/^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/);
+        if (rangeMatch) {
+          customRange = { inicio: rangeMatch[1], fin: rangeMatch[2] };
+          continue;
+        }
+
+        const extraMatch = line.match(/\+(\d+(?:[.,]\d+)?)\s*h(?:oras?)?\s*extra/i);
+        if (extraMatch) {
+          extraHours += parseFloat(extraMatch[1].replace(',', '.'));
+          extraText = line;
+          continue;
+        }
+
+        notes.push(line);
+      }
+
+      return {
+        code,
+        extraHours,
+        extraText,
+        note: notes.join(' • '),
+        customRange
+      };
+    }
+
+    /**
+     * Formatea una fecha ISO (YYYY-MM-DD) a múltiples representaciones claras:
+     * - slashDate: "16/11/2026"
+     * - shortFormatted: "Lun, 16 Nov"
+     * - longFormatted: "Lunes, 16 Nov 2026"
+     */
+    function formatDateInfo(dateObj) {
+      const fullDay = DAY_FULL_NAMES[dateObj.dayName] || dateObj.dayName;
+      const shortDay = fullDay.slice(0, 3);
+      let monthName = '';
+      let year = '';
+      let slashDate = '';
+
+      if (dateObj.date && dateObj.date.includes('-')) {
+        const parts = dateObj.date.split('-');
+        year = parts[0];
+        const monthNum = parts[1];
+        const dayPadded = parts[2].padStart(2, '0');
+        const monthIdx = parseInt(monthNum, 10) - 1;
+        monthName = MONTH_SHORT_NAMES[monthIdx] || '';
+        slashDate = `${dayPadded}/${monthNum}/${year}`;
+      }
+
+      return {
+        fullDay,
+        shortDay,
+        slashDate,
+        shortFormatted: `${shortDay}, ${dateObj.dayNum} ${monthName}`.trim(),
+        longFormatted: `${fullDay}, ${dateObj.dayNum} ${monthName} ${year}`.trim()
+      };
+    }
+
+    function timeToDecimal(timeStr) {
+      if (!timeStr || !timeStr.includes(':')) return 0;
+      const [h, m] = timeStr.split(':').map(Number);
+      return h + (m || 0) / 60;
+    }
+
+    function calculateShiftHours(inicio, fin, almuerzo) {
+      const start = timeToDecimal(inicio);
+      const end = timeToDecimal(fin);
+      let duration = end >= start ? (end - start) : (24 - start + end);
+      if (String(almuerzo).toUpperCase() === 'SI' && duration > 5) {
+        duration -= 1;
+      }
+      return Math.max(0, Math.round(duration * 10) / 10);
+    }
+
+    function getTimelineSegments(inicio, fin) {
+      const start = timeToDecimal(inicio);
+      const end = timeToDecimal(fin);
+      if (end > start) {
+        return [{ leftPct: (start / 24) * 100, widthPct: ((end - start) / 24) * 100, crossesMidnight: false }];
+      } else if (end < start) {
+        return [
+          { leftPct: (start / 24) * 100, widthPct: ((24 - start) / 24) * 100, crossesMidnight: true, part: 'Noche (inicio)' },
+          { leftPct: 0, widthPct: (end / 24) * 100, crossesMidnight: true, part: 'Madrugada (+1d)' }
+        ];
+      }
+      return [];
+    }
+
+    function getShiftMeta(rawCell) {
+      const parsed = parseShiftCell(rawCell);
+      const cleanCode = parsed.code;
+      const baseTurnoInfo = scheduleData.turnos[cleanCode];
+
+      const turnoInfo = baseTurnoInfo
+        ? {
+            ...baseTurnoInfo,
+            inicio: parsed.customRange ? parsed.customRange.inicio : baseTurnoInfo.inicio,
+            fin: parsed.customRange ? parsed.customRange.fin : baseTurnoInfo.fin
+          }
+        : null;
+
+      const hasExtra = parsed.extraHours > 0;
+      const hasNote = Boolean(parsed.note);
+
+      if (cleanCode === 'D') {
+        return {
+          code: 'D',
+          category: 'Descanso',
+          label: hasNote ? parsed.note : 'Día de Descanso',
+          badgeBg: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+          cardBorder: hasNote ? 'border-amber-300' : 'border-emerald-200/90',
+          cardHeaderBg: 'bg-emerald-50/70',
+          barColor: 'bg-emerald-400',
+          heroGradient: 'from-emerald-600 to-teal-700',
+          iconSvg: `<svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>`,
+          heroIconSvg: `<svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>`,
+          isWork: false,
+          isNovelty: hasNote,
+          extraHours: parsed.extraHours,
+          extraText: parsed.extraText,
+          note: parsed.note,
+          info: null
+        };
+      }
+
+      if (cleanCode === 'VAC') {
+        return {
+          code: 'VAC',
+          category: 'Vacaciones',
+          label: hasNote ? parsed.note : 'Vacaciones Programadas',
+          badgeBg: 'bg-cyan-100 text-cyan-800 border-cyan-300',
+          cardBorder: 'border-cyan-200',
+          cardHeaderBg: 'bg-cyan-50/80',
+          barColor: 'bg-cyan-500',
+          heroGradient: 'from-cyan-600 to-blue-700',
+          iconSvg: `<svg class="w-4 h-4 text-cyan-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064" /></svg>`,
+          heroIconSvg: `<svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>`,
+          isWork: false,
+          isNovelty: true,
+          extraHours: 0,
+          extraText: '',
+          note: parsed.note,
+          info: null
+        };
+      }
+
+      if (cleanCode === 'CUM') {
+        return {
+          code: 'CUM',
+          category: 'Cumpleaños',
+          label: hasNote ? parsed.note : 'Día Libre por Cumpleaños',
+          badgeBg: 'bg-pink-100 text-pink-800 border-pink-300',
+          cardBorder: 'border-pink-200',
+          cardHeaderBg: 'bg-pink-50/80',
+          barColor: 'bg-pink-500',
+          heroGradient: 'from-pink-600 to-rose-600',
+          iconSvg: `<svg class="w-4 h-4 text-pink-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 15.546c-.523 0-1.046.151-1.5.454a2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.701 2.701 0 00-1.5-.454M9 6v2m3-2v2m3-2v2M9 3h.01M12 3h.01M15 3h.01M21 21v-7a2 2 0 00-2-2H5a2 2 0 00-2 2v7h18z" /></svg>`,
+          heroIconSvg: `<svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 15.546c-.523 0-1.046.151-1.5.454a2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.701 2.701 0 00-1.5-.454M9 6v2m3-2v2m3-2v2M9 3h.01M12 3h.01M15 3h.01M21 21v-7a2 2 0 00-2-2H5a2 2 0 00-2 2v7h18z" /></svg>`,
+          isWork: false,
+          isNovelty: true,
+          extraHours: 0,
+          extraText: '',
+          note: parsed.note,
+          info: null
+        };
+      }
+
+      if (turnoInfo) {
+        const startHour = timeToDecimal(turnoInfo.inicio);
+        const endHour = timeToDecimal(turnoInfo.fin);
+        const crossesMidnight = endHour < startHour;
+
+        if (startHour >= 19 || crossesMidnight) {
+          return {
+            code: cleanCode,
+            category: 'Turno Nocturno',
+            label: `Turno ${cleanCode} • Noche`,
+            badgeBg: 'bg-indigo-950 text-indigo-100 border-indigo-800',
+            cardBorder: hasExtra ? 'border-rose-300' : 'border-indigo-300',
+            cardHeaderBg: 'bg-indigo-950/5',
+            barColor: 'bg-indigo-700',
+            heroGradient: 'from-slate-900 via-indigo-950 to-purple-950',
+            iconSvg: `<svg class="w-4 h-4 text-indigo-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>`,
+            heroIconSvg: `<svg class="w-8 h-8 text-indigo-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>`,
+            isWork: true,
+            isNovelty: hasExtra || hasNote,
+            extraHours: parsed.extraHours,
+            extraText: parsed.extraText,
+            note: parsed.note,
+            crossesMidnight,
+            info: turnoInfo
+          };
+        } else if (startHour >= 12) {
+          return {
+            code: cleanCode,
+            category: 'Turno Tarde',
+            label: `Turno ${cleanCode} • Tarde`,
+            badgeBg: 'bg-orange-100 text-orange-900 border-orange-300',
+            cardBorder: hasExtra ? 'border-rose-300' : 'border-orange-200',
+            cardHeaderBg: 'bg-orange-50/70',
+            barColor: 'bg-orange-500',
+            heroGradient: 'from-orange-500 via-amber-600 to-indigo-800',
+            iconSvg: `<svg class="w-4 h-4 text-orange-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>`,
+            heroIconSvg: `<svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>`,
+            isWork: true,
+            isNovelty: hasExtra || hasNote,
+            extraHours: parsed.extraHours,
+            extraText: parsed.extraText,
+            note: parsed.note,
+            crossesMidnight: false,
+            info: turnoInfo
+          };
+        } else {
+          return {
+            code: cleanCode,
+            category: startHour < 6 ? 'Madrugada' : 'Turno Mañana',
+            label: `Turno ${cleanCode} • ${startHour < 6 ? 'Madrugada' : 'Mañana'}`,
+            badgeBg: 'bg-amber-100 text-amber-900 border-amber-300',
+            cardBorder: hasExtra ? 'border-rose-300' : 'border-amber-200',
+            cardHeaderBg: 'bg-amber-50/70',
+            barColor: 'bg-amber-500',
+            heroGradient: 'from-sky-600 via-blue-600 to-amber-500',
+            iconSvg: `<svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>`,
+            heroIconSvg: `<svg class="w-8 h-8 text-amber-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>`,
+            isWork: true,
+            isNovelty: hasExtra || hasNote,
+            extraHours: parsed.extraHours,
+            extraText: parsed.extraText,
+            note: parsed.note,
+            crossesMidnight: false,
+            info: turnoInfo
+          };
+        }
+      }
+
+      return {
+        code: cleanCode || 'N/A',
+        category: 'Novedad',
+        label: hasNote ? `${cleanCode} • ${parsed.note}` : (cleanCode || 'Sin Asignar'),
+        badgeBg: 'bg-slate-100 text-slate-800 border-slate-300',
+        cardBorder: 'border-slate-200',
+        cardHeaderBg: 'bg-slate-50',
+        barColor: 'bg-slate-400',
+        heroGradient: 'from-slate-700 to-slate-800',
+        iconSvg: `<svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>`,
+        heroIconSvg: `<svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>`,
+        isWork: false,
+        isNovelty: true,
+        extraHours: parsed.extraHours,
+        extraText: parsed.extraText,
+        note: parsed.note,
+        info: null
+      };
+    }
+
+    // =========================================================================
+    // 4. NOTIFICACIONES TOAST
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium flex items-center gap-2.5 fade-in ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 3800);
+    }
+
+    // =========================================================================
+    // 5. INICIALIZACIÓN Y RENDERIZADO DE COMPONENTES
+    // =========================================================================
+    function initApp() {
+      state.filteredTechIndices = scheduleData.tecnicos.map((_, idx) => idx);
+      if (state.selectedTechIndex >= scheduleData.tecnicos.length) {
+        state.selectedTechIndex = 0;
+      }
+
+      // Actualizar rango de fechas global en el encabezado
+      const dateRangeBadge = document.getElementById('header-date-range');
+      if (scheduleData.fechas.length > 0) {
+        const firstFmt = formatDateInfo(scheduleData.fechas[0]);
+        const lastFmt = formatDateInfo(scheduleData.fechas[scheduleData.fechas.length - 1]);
+        const startText = firstFmt.slashDate || firstFmt.shortFormatted;
+        const endText = lastFmt.slashDate || lastFmt.shortFormatted;
+        dateRangeBadge.textContent = `Del ${startText} al ${endText}`;
+      }
+
+      const weeks = getUniqueWeeks();
+      if (weeks.includes('SEM 48')) {
+        state.selectedWeek = 'SEM 48';
+      } else if (weeks.length > 0) {
+        state.selectedWeek = weeks[0];
+      }
+
+      const targetDayIdx = scheduleData.fechas.findIndex(f => f.date === '2026-11-28');
+      state.selectedDayIndex = targetDayIdx !== -1 ? targetDayIdx : 0;
+
+      renderTechnicianSelect();
+      renderWeekSelector();
+      renderDailyDateSelect();
+      renderConvencionesModal();
+      updateAllViews();
+    }
+
+    function getUniqueWeeks() {
+      const seen = new Set();
+      const weeks = [];
+      scheduleData.fechas.forEach(f => {
+        if (!seen.has(f.week)) {
+          seen.add(f.week);
+          weeks.push(f.week);
+        }
+      });
+      return weeks;
+    }
+
+    function getWeekRangeLabel(weekName) {
+      const days = scheduleData.fechas.filter(f => f.week === weekName);
+      if (days.length === 0) return weekName;
+      const first = formatDateInfo(days[0]);
+      const last = formatDateInfo(days[days.length - 1]);
+      if (first.slashDate && last.slashDate) {
+        return `${weekName} (${first.slashDate.slice(0, 5)} – ${last.slashDate})`;
+      }
+      const firstMonth = first.shortFormatted.split(' ')[2] || '';
+      const lastMonth = last.shortFormatted.split(' ')[2] || '';
+      if (firstMonth === lastMonth) {
+        return `${weekName} (${days[0].dayNum} - ${days[days.length - 1].dayNum} ${lastMonth})`;
+      }
+      return `${weekName} (${days[0].dayNum} ${firstMonth} - ${days[days.length - 1].dayNum} ${lastMonth})`;
+    }
+
+    // -------------------------------------------------------------------------
+    // Selector y Búsqueda de Técnicos
+    // -------------------------------------------------------------------------
+    function filterTechnicians() {
+      const query = document.getElementById('tech-search').value.trim().toLowerCase();
+      state.filteredTechIndices = scheduleData.tecnicos
+        .map((t, idx) => ({ t, idx }))
+        .filter(({ t }) => t.nombre.toLowerCase().includes(query) || String(t.cedula).toLowerCase().includes(query))
+        .map(({ idx }) => idx);
+
+      renderTechnicianSelect();
+
+      if (state.filteredTechIndices.length > 0 && !state.filteredTechIndices.includes(state.selectedTechIndex)) {
+        state.selectedTechIndex = state.filteredTechIndices[0];
+        updateAllViews();
+      }
+    }
+
+    function renderTechnicianSelect() {
+      const select = document.getElementById('tech-select');
+      const counterBadge = document.getElementById('tech-counter-badge');
+      select.innerHTML = '';
+
+      const total = scheduleData.tecnicos.length;
+      const shown = state.filteredTechIndices.length;
+      counterBadge.textContent = shown === total
+        ? `${total} técnicos cargados`
+        : `${shown} de ${total} técnicos`;
+
+      if (shown === 0) {
+        const opt = document.createElement('option');
+        opt.textContent = 'Sin coincidencias...';
+        opt.disabled = true;
+        select.appendChild(opt);
+        return;
+      }
+
+      state.filteredTechIndices.forEach((idx, pos) => {
+        const tech = scheduleData.tecnicos[idx];
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.textContent = `${idx + 1}. ${tech.nombre} (${tech.cedula})`;
+        if (idx === state.selectedTechIndex) opt.selected = true;
+        select.appendChild(opt);
+      });
+    }
+
+    function selectTechnicianByIndex(idx) {
+      const parsed = parseInt(idx, 10);
+      if (!isNaN(parsed) && scheduleData.tecnicos[parsed]) {
+        state.selectedTechIndex = parsed;
+        updateAllViews();
+      }
+    }
+
+    function navigateTechnician(delta) {
+      const list = state.filteredTechIndices.length > 0
+        ? state.filteredTechIndices
+        : scheduleData.tecnicos.map((_, i) => i);
+      if (list.length === 0) return;
+
+      const currentPos = list.indexOf(state.selectedTechIndex);
+      let nextPos = currentPos + delta;
+      if (nextPos < 0) nextPos = list.length - 1;
+      if (nextPos >= list.length) nextPos = 0;
+
+      state.selectedTechIndex = list[nextPos];
+      document.getElementById('tech-select').value = state.selectedTechIndex;
+      updateAllViews();
+    }
+
+    // -------------------------------------------------------------------------
+    // Actualización de Perfil y Métricas KPI
+    // -------------------------------------------------------------------------
+    function updateProfileAndKPIs() {
+      const tech = scheduleData.tecnicos[state.selectedTechIndex];
+      if (!tech) return;
+
+      const words = tech.nombre.trim().split(/\s+/);
+      const initials = words.length >= 2
+        ? (words[0][0] + words[1][0]).toUpperCase()
+        : tech.nombre.slice(0, 2).toUpperCase();
+
+      document.getElementById('tech-avatar').textContent = initials;
+      document.getElementById('tech-name').textContent = tech.nombre;
+      document.getElementById('tech-id').textContent = tech.cedula;
+
+      let indicesToCount = [];
+      let scopeText = '';
+
+      if (state.currentView === 'weekly' && state.selectedWeek !== 'ALL') {
+        scheduleData.fechas.forEach((f, idx) => {
+          if (f.week === state.selectedWeek) indicesToCount.push(idx);
+        });
+        scopeText = `Resumen ${state.selectedWeek}`;
+      } else {
+        indicesToCount = scheduleData.fechas.map((_, idx) => idx);
+        scopeText = `Periodo Completo (${scheduleData.fechas.length} días)`;
+      }
+
+      document.getElementById('metrics-scope-badge').textContent = scopeText;
+
+      let totalHours = 0;
+      let totalExtraHours = 0;
+      let workDays = 0;
+      let restDays = 0;
+      let novelties = 0;
+
+      indicesToCount.forEach(idx => {
+        const rawCell = tech.turnos[idx];
+        const meta = getShiftMeta(rawCell);
+        if (meta.isWork && meta.info) {
+          totalHours += Number(meta.info.horas || 0) + Number(meta.extraHours || 0);
+          totalExtraHours += Number(meta.extraHours || 0);
+          workDays++;
+        } else if (meta.code === 'D') {
+          restDays++;
+        }
+        if (meta.isNovelty) {
+          novelties++;
+        }
+      });
+
+      document.getElementById('kpi-hours').textContent = `${totalHours}h`;
+      const extraBadge = document.getElementById('kpi-extra-badge');
+      if (totalExtraHours > 0) {
+        extraBadge.textContent = `+${totalExtraHours}h ext`;
+        extraBadge.classList.remove('hidden');
+      } else {
+        extraBadge.classList.add('hidden');
+      }
+
+      document.getElementById('kpi-workdays').textContent = `${workDays} ${workDays === 1 ? 'día' : 'días'}`;
+      document.getElementById('kpi-restdays').textContent = `${restDays} ${restDays === 1 ? 'día' : 'días'}`;
+      document.getElementById('kpi-novelties').textContent = novelties;
+    }
+
+    // -------------------------------------------------------------------------
+    // Cambio de Vista (Semanal vs Diaria)
+    // -------------------------------------------------------------------------
+    function switchView(viewName) {
+      state.currentView = viewName;
+      const weeklyEl = document.getElementById('view-weekly');
+      const dailyEl = document.getElementById('view-daily');
+      const tabWeekly = document.getElementById('tab-weekly');
+      const tabDaily = document.getElementById('tab-daily');
+
+      if (viewName === 'weekly') {
+        weeklyEl.classList.remove('hidden');
+        dailyEl.classList.add('hidden');
+        tabWeekly.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-indigo-700 shadow-xs';
+        tabDaily.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900';
+      } else {
+        weeklyEl.classList.add('hidden');
+        dailyEl.classList.remove('hidden');
+        tabDaily.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-indigo-700 shadow-xs';
+        tabWeekly.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900';
+      }
+
+      updateAllViews();
+    }
+
+    function openDayInDailyView(dayIndex) {
+      state.selectedDayIndex = dayIndex;
+      document.getElementById('daily-date-select').value = dayIndex;
+      switchView('daily');
+    }
+
+    // -------------------------------------------------------------------------
+    // Renderizado: Vista Semanal
+    // -------------------------------------------------------------------------
+    function renderWeekSelector() {
+      const container = document.getElementById('week-selector-container');
+      container.innerHTML = '';
+
+      const weeks = getUniqueWeeks();
+      const options = [
+        ...weeks.map(w => ({ id: w, label: getWeekRangeLabel(w) })),
+        { id: 'ALL', label: `Todas las Semanas (${weeks.length} sem)` }
+      ];
+
+      options.forEach(opt => {
+        const isSelected = state.selectedWeek === opt.id;
+        const btn = document.createElement('button');
+        btn.textContent = opt.label;
+        btn.className = isSelected
+          ? 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white shadow-sm transition cursor-pointer'
+          : 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200/80 text-slate-700 transition cursor-pointer';
+        btn.onclick = () => {
+          state.selectedWeek = opt.id;
+          renderWeekSelector();
+          updateProfileAndKPIs();
+          renderWeeklyView();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function renderWeeklyView() {
+      const container = document.getElementById('weekly-cards-container');
+      container.innerHTML = '';
+
+      const tech = scheduleData.tecnicos[state.selectedTechIndex];
+      if (!tech) return;
+
+      const weeksToRender = state.selectedWeek === 'ALL' ? getUniqueWeeks() : [state.selectedWeek];
+
+      weeksToRender.forEach(weekName => {
+        const weekDayIndices = [];
+        scheduleData.fechas.forEach((f, idx) => {
+          if (f.week === weekName) weekDayIndices.push(idx);
+        });
+
+        const weekSection = document.createElement('div');
+        weekSection.className = 'space-y-3';
+
+        if (state.selectedWeek === 'ALL') {
+          const header = document.createElement('div');
+          header.className = 'flex items-center justify-between bg-slate-200/70 px-4 py-2 rounded-xl';
+          header.innerHTML = `
+            <span class="font-bold text-slate-800 text-sm">${getWeekRangeLabel(weekName)}</span>
+            <span class="text-xs font-medium text-slate-600">${weekDayIndices.length} días</span>
+          `;
+          weekSection.appendChild(header);
+        }
+
+        const grid = document.createElement('div');
+        grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3.5';
+
+        weekDayIndices.forEach(dayIdx => {
+          const dateObj = scheduleData.fechas[dayIdx];
+          const rawCell = tech.turnos[dayIdx];
+          const meta = getShiftMeta(rawCell);
+          const dateFmt = formatDateInfo(dateObj);
+          const isTodayHighlight = dateObj.date === '2026-11-28';
+
+          let timelineHtml = '';
+          if (meta.isWork && meta.info) {
+            const segments = getTimelineSegments(meta.info.inicio, meta.info.fin);
+            const bars = segments.map(seg =>
+              `<div class="absolute top-0 bottom-0 ${meta.barColor} rounded-xs" style="left: ${seg.leftPct}%; width: ${seg.widthPct}%;"></div>`
+            ).join('');
+
+            timelineHtml = `
+              <div class="mt-3 pt-2.5 border-t border-slate-100">
+                <div class="flex justify-between text-[10px] text-slate-400 font-medium mb-1">
+                  <span>00h</span>
+                  <span>06h</span>
+                  <span>12h</span>
+                  <span>18h</span>
+                  <span>24h</span>
+                </div>
+                <div class="relative w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
+                  ${bars}
+                </div>
+              </div>
+            `;
+          } else {
+            timelineHtml = `
+              <div class="mt-3 pt-2.5 border-t border-slate-100">
+                <div class="flex justify-between text-[10px] text-slate-400 font-medium mb-1">
+                  <span>00h</span>
+                  <span>12h</span>
+                  <span>24h</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex items-center justify-center">
+                  <div class="w-full h-full ${meta.barColor} opacity-25"></div>
+                </div>
+              </div>
+            `;
+          }
+
+          let detailsHtml = '';
+          if (meta.isWork && meta.info) {
+            const nextDayTag = meta.crossesMidnight ? `<span class="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1 py-0.2 rounded-md ml-0.5">+1d</span>` : '';
+            const totalDayHours = meta.info.horas + meta.extraHours;
+            const extraBanner = meta.extraHours > 0
+              ? `<div class="mt-1.5 px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700 leading-tight">${meta.extraText}</div>`
+              : '';
+            const noteBanner = meta.note
+              ? `<div class="mt-1.5 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 leading-tight">${meta.note}</div>`
+              : '';
+
+            detailsHtml = `
+              <div class="mt-2.5 space-y-1.5">
+                <div class="flex items-center justify-between text-xs font-bold text-slate-800 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
+                  <span>${meta.info.inicio}</span>
+                  <span class="text-slate-400">→</span>
+                  <span>${meta.info.fin}${nextDayTag}</span>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-slate-600 px-0.5">
+                  <span>Alm: <strong class="${meta.info.almuerzo === 'SI' ? 'text-emerald-700' : 'text-slate-500'}">${meta.info.almuerzo}</strong></span>
+                  <span class="font-bold ${meta.extraHours > 0 ? 'text-rose-700 bg-rose-50' : 'text-indigo-700 bg-indigo-50'} px-2 py-0.5 rounded-md">${totalDayHours}h</span>
+                </div>
+                ${extraBanner}
+                ${noteBanner}
+              </div>
+            `;
+          } else {
+            detailsHtml = `
+              <div class="mt-2.5 py-2.5 px-2.5 rounded-lg ${meta.note ? 'bg-amber-50/80 border-amber-200' : 'bg-slate-50/80 border-slate-100'} border text-center">
+                <p class="text-xs font-semibold ${meta.note ? 'text-amber-900' : 'text-slate-700'}">${meta.label}</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">0 horas operativas</p>
+              </div>
+            `;
+          }
+
+          const card = document.createElement('div');
+          card.onclick = () => openDayInDailyView(dayIdx);
+          card.className = `group bg-white rounded-2xl border ${isTodayHighlight ? 'ring-2 ring-indigo-500 border-indigo-400' : meta.cardBorder} shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all p-3.5 flex flex-col justify-between cursor-pointer`;
+          card.innerHTML = `
+            <div>
+              <div class="flex items-start justify-between gap-1 pb-2 border-b border-slate-100">
+                <div>
+                  <span class="text-[11px] font-bold uppercase tracking-wider ${isTodayHighlight ? 'text-indigo-600' : 'text-slate-400'}">${dateFmt.fullDay}</span>
+                  <p class="text-sm font-extrabold text-slate-900">${dateFmt.shortFormatted}</p>
+                  ${dateFmt.slashDate ? `<span class="inline-block text-[10px] font-semibold text-slate-500 mt-0.5">${dateFmt.slashDate}</span>` : ''}
+                </div>
+                ${isTodayHighlight ? '<span class="text-[10px] font-bold bg-indigo-600 text-white px-2 py-0.5 rounded-full">HOY</span>' : ''}
+              </div>
+
+              <div class="mt-3 flex items-center justify-between gap-1">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-extrabold border ${meta.badgeBg}">
+                  ${meta.iconSvg}
+                  <span>${meta.code}</span>
+                </span>
+                ${meta.extraHours > 0
+                  ? `<span class="text-[10px] font-extrabold bg-rose-600 text-white px-2 py-0.5 rounded-full">+${meta.extraHours}h EXT</span>`
+                  : `<span class="text-[11px] font-medium text-slate-500 truncate">${meta.category}</span>`
+                }
+              </div>
+
+              ${detailsHtml}
+            </div>
+
+            ${timelineHtml}
+          `;
+
+          grid.appendChild(card);
+        });
+
+        weekSection.appendChild(grid);
+        container.appendChild(weekSection);
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Renderizado: Vista Diaria Detallada
+    // -------------------------------------------------------------------------
+    function renderDailyDateSelect() {
+      const select = document.getElementById('daily-date-select');
+      select.innerHTML = '';
+
+      scheduleData.fechas.forEach((f, idx) => {
+        const fmt = formatDateInfo(f);
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.textContent = fmt.slashDate
+          ? `${fmt.longFormatted} • ${fmt.slashDate} (${f.week})`
+          : `${fmt.longFormatted} (${f.week})`;
+        if (idx === state.selectedDayIndex) opt.selected = true;
+        select.appendChild(opt);
+      });
+    }
+
+    function selectDayByIndex(idx) {
+      const parsed = parseInt(idx, 10);
+      if (!isNaN(parsed) && scheduleData.fechas[parsed]) {
+        state.selectedDayIndex = parsed;
+        renderDailyView();
+      }
+    }
+
+    function navigateDay(delta) {
+      const nextIdx = state.selectedDayIndex + delta;
+      if (nextIdx >= 0 && nextIdx < scheduleData.fechas.length) {
+        state.selectedDayIndex = nextIdx;
+        document.getElementById('daily-date-select').value = nextIdx;
+        renderDailyView();
+      }
+    }
+
+    function renderDailyView() {
+      const tech = scheduleData.tecnicos[state.selectedTechIndex];
+      const dateObj = scheduleData.fechas[state.selectedDayIndex];
+      if (!tech || !dateObj) return;
+
+      document.getElementById('btn-prev-day').disabled = state.selectedDayIndex <= 0;
+      document.getElementById('btn-next-day').disabled = state.selectedDayIndex >= scheduleData.fechas.length - 1;
+
+      const rawCell = tech.turnos[state.selectedDayIndex];
+      const meta = getShiftMeta(rawCell);
+      const dateFmt = formatDateInfo(dateObj);
+
+      let bigTimelineHtml = '';
+      const hourMarkers = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24];
+
+      if (meta.isWork && meta.info) {
+        const segments = getTimelineSegments(meta.info.inicio, meta.info.fin);
+        const segmentBars = segments.map(seg => `
+          <div class="absolute top-1.5 bottom-1.5 ${meta.barColor} rounded-xl shadow-sm flex items-center justify-center text-white text-xs font-bold px-2 overflow-hidden transition-all"
+               style="left: ${seg.leftPct}%; width: ${seg.widthPct}%;">
+            <span class="truncate">${seg.crossesMidnight ? seg.part : `${meta.info.inicio} - ${meta.info.fin}`}</span>
+          </div>
+        `).join('');
+
+        bigTimelineHtml = `
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600">
+              <span>Línea de Tiempo Operativa (24 Horas)</span>
+              <div class="flex flex-wrap gap-2">
+                ${meta.extraHours > 0 ? `<span class="text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-lg border border-rose-200 font-bold">${meta.extraText}</span>` : ''}
+                ${meta.crossesMidnight ? '<span class="text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-lg border border-indigo-200">Turno nocturno: cruza medianoche (+1 día)</span>' : ''}
+              </div>
+            </div>
+            <div class="relative w-full h-14 bg-slate-100 rounded-2xl border border-slate-200/90 overflow-hidden">
+              <div class="absolute inset-0 grid grid-cols-12 pointer-events-none">
+                ${Array(12).fill('<div class="border-r border-slate-200/70 h-full"></div>').join('')}
+              </div>
+              ${segmentBars}
+            </div>
+            <div class="flex justify-between text-[11px] font-semibold text-slate-400 px-1">
+              ${hourMarkers.map(h => `<span>${String(h).padStart(2, '0')}:00</span>`).join('')}
+            </div>
+          </div>
+        `;
+      } else {
+        bigTimelineHtml = `
+          <div class="space-y-2">
+            <div class="text-xs font-semibold text-slate-600">Línea de Tiempo del Día (24 Horas)</div>
+            <div class="w-full h-14 bg-slate-100 rounded-2xl border border-slate-200/90 flex items-center justify-center text-sm font-semibold text-slate-500 px-4 text-center">
+              Jornada libre sin bloque horario asignado (${meta.label})
+            </div>
+            <div class="flex justify-between text-[11px] font-semibold text-slate-400 px-1">
+              ${hourMarkers.map(h => `<span>${String(h).padStart(2, '0')}:00</span>`).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      const totalDayHours = meta.isWork && meta.info ? (meta.info.horas + meta.extraHours) : 0;
+
+      const noveltyAlertHtml = (meta.extraText || meta.note) ? `
+        <div class="p-4 rounded-2xl ${meta.extraHours > 0 ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-amber-50 border-amber-200 text-amber-900'} border flex items-start gap-3">
+          <svg class="w-5 h-5 shrink-0 mt-0.5 ${meta.extraHours > 0 ? 'text-rose-600' : 'text-amber-600'}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <div>
+            <p class="text-xs font-bold uppercase tracking-wider">Novedad Registrada en Programación</p>
+            <p class="text-sm font-semibold mt-0.5">${[meta.extraText, meta.note].filter(Boolean).join(' • ')}</p>
+          </div>
+        </div>
+      ` : '';
+
+      const heroCard = document.getElementById('daily-hero-card');
+      heroCard.innerHTML = `
+        <div class="bg-gradient-to-r ${meta.heroGradient} text-white p-6 sm:p-8">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="w-16 h-16 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0">
+                ${meta.heroIconSvg}
+              </div>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-bold uppercase tracking-wider bg-white/20 px-2.5 py-0.5 rounded-full">${dateObj.week}</span>
+                  <span class="text-sm font-bold text-white">${dateFmt.longFormatted}</span>
+                  ${dateFmt.slashDate ? `<span class="text-xs font-semibold bg-black/25 px-2.5 py-0.5 rounded-full">${dateFmt.slashDate}</span>` : ''}
+                </div>
+                <h2 class="text-2xl sm:text-3xl font-extrabold mt-1 tracking-tight">${meta.label}</h2>
+                <p class="text-sm text-white/85 mt-0.5">Técnico: <strong>${tech.nombre}</strong> (CC: ${tech.cedula})</p>
+              </div>
+            </div>
+
+            <div class="bg-white/15 backdrop-blur-xs border border-white/25 rounded-2xl px-5 py-3 text-center self-start md:self-center">
+              <span class="block text-xs uppercase tracking-wider text-white/80 font-semibold">Código Asignado</span>
+              <span class="text-3xl font-black tracking-tight">${meta.code}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-6 sm:p-8 space-y-6">
+          ${noveltyAlertHtml}
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200/80">
+              <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Hora de Entrada</span>
+              <p class="text-2xl font-extrabold text-slate-900 mt-1">${meta.isWork && meta.info ? meta.info.inicio : '--:--'}</p>
+            </div>
+            <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200/80">
+              <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Hora de Salida</span>
+              <p class="text-2xl font-extrabold text-slate-900 mt-1">
+                ${meta.isWork && meta.info ? meta.info.fin : '--:--'}
+                ${meta.crossesMidnight ? '<span class="text-xs font-bold text-indigo-600 align-top ml-1">(+1d)</span>' : ''}
+              </p>
+            </div>
+            <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200/80">
+              <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Hora de Almuerzo</span>
+              <p class="text-2xl font-extrabold ${meta.isWork && meta.info && meta.info.almuerzo === 'SI' ? 'text-emerald-600' : 'text-slate-700'} mt-1">
+                ${meta.isWork && meta.info ? (meta.info.almuerzo === 'SI' ? 'SÍ (1h)' : 'NO') : 'N/A'}
+              </p>
+            </div>
+            <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200/80">
+              <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Horas a Laborar</span>
+              <p class="text-2xl font-extrabold ${meta.extraHours > 0 ? 'text-rose-600' : 'text-indigo-600'} mt-1">
+                ${meta.isWork && meta.info ? `${totalDayHours} horas` : '0 horas'}
+              </p>
+              ${meta.extraHours > 0 ? `<span class="text-xs font-semibold text-rose-600">(${meta.info.horas}h base + ${meta.extraHours}h extra)</span>` : ''}
+            </div>
+          </div>
+
+          ${bigTimelineHtml}
+        </div>
+      `;
+
+      renderCoworkersForDay(state.selectedDayIndex, meta.code);
+    }
+
+    function renderCoworkersForDay(dayIdx, currentTechCode) {
+      const grid = document.getElementById('coworkers-grid');
+      const badge = document.getElementById('coworkers-count-badge');
+      grid.innerHTML = '';
+
+      const currentMeta = getShiftMeta(currentTechCode);
+
+      const others = scheduleData.tecnicos
+        .map((t, idx) => {
+          const meta = getShiftMeta(t.turnos[dayIdx]);
+          return { tech: t, idx, code: meta.code, meta };
+        })
+        .filter(item => item.idx !== state.selectedTechIndex);
+
+      others.sort((a, b) => {
+        const aSame = a.code === currentTechCode ? 0 : 1;
+        const bSame = b.code === currentTechCode ? 0 : 1;
+        if (aSame !== bSame) return aSame - bSame;
+        const aWork = a.meta.isWork ? 0 : 1;
+        const bWork = b.meta.isWork ? 0 : 1;
+        return aWork - bWork;
+      });
+
+      const activeCount = others.filter(o => o.meta.isWork).length;
+      const sameShiftCount = others.filter(o => o.code === currentTechCode).length;
+
+      badge.textContent = currentMeta.isWork
+        ? `${sameShiftCount} en mismo turno (${currentTechCode}) • ${activeCount} activos`
+        : `${sameShiftCount} también en ${currentTechCode} • ${activeCount} activos`;
+
+      others.forEach(item => {
+        const isSameShift = item.code === currentTechCode;
+        const card = document.createElement('div');
+        card.onclick = () => {
+          state.selectedTechIndex = item.idx;
+          document.getElementById('tech-select').value = item.idx;
+          updateAllViews();
+          showToast(`Viendo programación de ${item.tech.nombre}`, 'info');
+        };
+        card.className = `p-3.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${
+          isSameShift
+            ? 'bg-indigo-50/70 border-indigo-300 hover:bg-indigo-100/70'
+            : 'bg-slate-50/70 border-slate-200/80 hover:bg-slate-100'
+        }`;
+
+        const scheduleText = item.meta.isWork && item.meta.info
+          ? `${item.meta.info.inicio} - ${item.meta.info.fin}${item.meta.extraHours > 0 ? ` (+${item.meta.extraHours}h ext)` : ''}`
+          : item.meta.label;
+
+        card.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <p class="text-xs font-bold text-slate-900 truncate">${item.tech.nombre}</p>
+              ${isSameShift ? '<span class="shrink-0 text-[10px] font-bold bg-indigo-600 text-white px-1.5 py-0.2 rounded-md">Mismo turno</span>' : ''}
+            </div>
+            <p class="text-[11px] text-slate-500 mt-0.5 truncate">${scheduleText}</p>
+          </div>
+          <span class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-extrabold border ${item.meta.badgeBg}">
+            ${item.code}
+          </span>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Modal de Convenciones T1 - T13
+    // -------------------------------------------------------------------------
+    function toggleModalConvenciones(show) {
+      const modal = document.getElementById('modal-convenciones');
+      if (show) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function renderConvencionesModal() {
+      const tbody = document.getElementById('convenciones-table-body');
+      tbody.innerHTML = '';
+
+      Object.entries(scheduleData.turnos).forEach(([code, info]) => {
+        const meta = getShiftMeta(code);
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 transition';
+        tr.innerHTML = `
+          <td class="py-2.5 px-3.5">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-extrabold border ${meta.badgeBg}">
+              ${code}
+            </span>
+          </td>
+          <td class="py-2.5 px-3.5 text-xs font-medium text-slate-600">${meta.category}</td>
+          <td class="py-2.5 px-3.5 font-bold text-slate-800">${info.inicio}</td>
+          <td class="py-2.5 px-3.5 font-bold text-slate-800">${info.fin} ${meta.crossesMidnight ? '<span class="text-[10px] text-indigo-600 font-bold">(+1d)</span>' : ''}</td>
+          <td class="py-2.5 px-3.5 text-center">
+            <span class="px-2 py-0.5 rounded-md text-xs font-bold ${info.almuerzo === 'SI' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">
+              ${info.almuerzo}
+            </span>
+          </td>
+          <td class="py-2.5 px-3.5 text-center font-bold text-indigo-700">${info.horas}h</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function updateAllViews() {
+      updateProfileAndKPIs();
+      if (state.currentView === 'weekly') {
+        renderWeeklyView();
+      } else {
+        renderDailyView();
+      }
+    }
+
+    // =========================================================================
+    // 6. CARGA DINÁMICA DE ARCHIVO EXCEL (.XLSX) - TODOS LOS TÉCNICOS Y FECHAS
+    // =========================================================================
+    function formatExcelTime(val) {
+      if (val === undefined || val === null || val === '') return '00:00';
+      if (val instanceof Date && !isNaN(val)) {
+        return `${String(val.getHours()).padStart(2, '0')}:${String(val.getMinutes()).padStart(2, '0')}`;
+      }
+      if (typeof val === 'number') {
+        const totalMinutes = Math.round(val * 24 * 60);
+        const h = Math.floor(totalMinutes / 60) % 24;
+        const m = totalMinutes % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+      const str = String(val).trim();
+      if (str.includes(':')) {
+        const parts = str.split(':');
+        return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}`;
+      }
+      return str;
+    }
+
+    function formatExcelIsoDate(val) {
+      if (val === undefined || val === null || val === '') return '';
+      if (val instanceof Date && !isNaN(val)) {
+        const utcDate = new Date(val.getTime() + val.getTimezoneOffset() * 60000);
+        const y = utcDate.getFullYear();
+        const m = String(utcDate.getMonth() + 1).padStart(2, '0');
+        const d = String(utcDate.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+      if (typeof val === 'number' && val > 30000) {
+        const parsed = XLSX.SSF.parse_date_code(val);
+        if (parsed) {
+          return `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
+        }
+      }
+      const str = String(val).trim();
+      // Formato YYYY-MM-DD o YYYY/MM/DD
+      const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (isoMatch) {
+        return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+      }
+      // Formato DD/MM/YYYY o DD-MM-YYYY
+      const latamMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+      if (latamMatch) {
+        return `${latamMatch[3]}-${latamMatch[2].padStart(2, '0')}-${latamMatch[1].padStart(2, '0')}`;
+      }
+      return '';
+    }
+
+    function addDaysToIso(isoStr, daysToAdd) {
+      const [y, m, d] = isoStr.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d + daysToAdd));
+      return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+    }
+
+    function normalizeHeaderText(val) {
+      return String(val || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toUpperCase();
+    }
+
+    function handleExcelUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+
+          const sheetNames = workbook.SheetNames;
+          const progSheetName = sheetNames.find(n => {
+            const up = normalizeHeaderText(n);
+            return up.includes('HORARIO') || up.includes('PROGRAMA');
+          }) || sheetNames[0];
+          const turnosSheetName = sheetNames.find(n => normalizeHeaderText(n).includes('TURNO'));
+
+          if (!progSheetName) {
+            showToast('No se encontró una hoja de horarios válida en el Excel.', 'error');
+            return;
+          }
+
+          // 1. Parsear hoja TURNOS
+          const newTurnos = { ...scheduleData.turnos };
+          if (turnosSheetName) {
+            const turnosRows = XLSX.utils.sheet_to_json(workbook.Sheets[turnosSheetName], { header: 1, defval: '' });
+            turnosRows.forEach(row => {
+              const code = String(row[0] || '').trim().toUpperCase();
+              if (/^T\d+$/.test(code)) {
+                const inicio = formatExcelTime(row[1]);
+                const fin = formatExcelTime(row[2]);
+                const almuerzo = String(row[3] || 'NO').trim().toUpperCase().startsWith('S') ? 'SI' : 'NO';
+                const horas = Number(row[4]) || calculateShiftHours(inicio, fin, almuerzo);
+                newTurnos[code] = { inicio, fin, almuerzo, horas };
+              }
+            });
+          }
+
+          // 2. Parsear hoja HORARIOS / PROGRAMACION
+          const progRows = XLSX.utils.sheet_to_json(workbook.Sheets[progSheetName], { header: 1, defval: '' });
+
+          let weekRowIdx = -1;
+          let dayNumRowIdx = -1;
+          let dayNameRowIdx = -1;
+          let headerRowIdx = -1;
+          let nameColIdx = -1;
+          let idColIdx = -1;
+
+          for (let r = 0; r < Math.min(20, progRows.length); r++) {
+            const row = progRows[r];
+            const normCells = row.map(c => normalizeHeaderText(c));
+            const rowJoined = normCells.join(' ');
+
+            if (rowJoined.includes('SEM ') || rowJoined.includes('SEMANA')) {
+              weekRowIdx = r;
+            }
+
+            // Detectar fila de encabezados NOMBRE / CEDULA
+            const foundNameCol = normCells.findIndex(c => c === 'NOMBRE' || c === 'NOMBRES' || c === 'TECNICO' || c === 'COLABORADOR');
+            const foundIdCol = normCells.findIndex(c => c === 'CEDULA' || c === 'DOCUMENTO' || c === 'ID' || c === 'IDENTIFICACION');
+            if (foundNameCol !== -1) {
+              headerRowIdx = r;
+              nameColIdx = foundNameCol;
+              idColIdx = foundIdCol;
+            }
+
+            // Detectar fila de iniciales de día (L, M, MI, J, V, S, D)
+            const dayInitialsCount = normCells.filter(c => ['L', 'M', 'MI', 'J', 'V', 'S', 'D'].includes(c)).length;
+            if (dayInitialsCount >= 5) {
+              dayNameRowIdx = r;
+              dayNumRowIdx = r - 1;
+            }
+          }
+
+          if (dayNameRowIdx === -1 && headerRowIdx === -1) {
+            showToast('No se reconoció la estructura de columnas en la hoja de horarios.', 'error');
+            return;
+          }
+
+          // Determinar columna donde inician los días
+          const dayNameRow = dayNameRowIdx !== -1 ? progRows[dayNameRowIdx] : [];
+          const dayNumRow = dayNumRowIdx !== -1 ? progRows[dayNumRowIdx] : [];
+          const weekRow = weekRowIdx !== -1 ? progRows[weekRowIdx] : [];
+          const isoDateRow = headerRowIdx !== -1 ? progRows[headerRowIdx] : [];
+
+          let startCol = dayNameRow.findIndex(c =>
+            ['L', 'M', 'MI', 'J', 'V', 'S', 'D'].includes(normalizeHeaderText(c))
+          );
+          if (startCol === -1) {
+            startCol = Math.max(nameColIdx, idColIdx, 1) + 1;
+          }
+
+          // Determinar última columna con datos
+          const maxCols = Math.max(dayNameRow.length, isoDateRow.length, dayNumRow.length);
+          const newFechas = [];
+          let currentWeek = 'SEM 1';
+          const jsDayToInitial = ['D', 'L', 'M', 'MI', 'J', 'V', 'S'];
+
+          for (let c = startCol; c < maxCols; c++) {
+            const rawDayName = normalizeHeaderText(dayNameRow[c]);
+            const isoDate = formatExcelIsoDate(isoDateRow[c]) || formatExcelIsoDate(dayNumRow[c]);
+
+            if (!['L', 'M', 'MI', 'J', 'V', 'S', 'D'].includes(rawDayName) && !isoDate) {
+              continue;
+            }
+
+            if (weekRow[c] && String(weekRow[c]).trim() !== '') {
+              currentWeek = String(weekRow[c]).trim().toUpperCase();
+            }
+
+            let dName = rawDayName;
+            if (!['L', 'M', 'MI', 'J', 'V', 'S', 'D'].includes(dName) && isoDate) {
+              const [y, m, d] = isoDate.split('-').map(Number);
+              const dt = new Date(Date.UTC(y, m - 1, d));
+              dName = jsDayToInitial[dt.getUTCDay()];
+            }
+
+            const rawNum = dayNumRow[c];
+            const dNum = (rawNum !== '' && rawNum !== null && rawNum !== undefined && !String(rawNum).includes('-'))
+              ? String(rawNum).trim()
+              : (isoDate ? String(parseInt(isoDate.split('-')[2], 10)) : String(newFechas.length + 1));
+
+            newFechas.push({
+              colIndex: c,
+              week: currentWeek,
+              dayNum: dNum,
+              dayName: dName,
+              date: isoDate
+            });
+          }
+
+          // Completar fechas ISO faltantes si al menos una columna tiene fecha completa
+          const firstKnownIdx = newFechas.findIndex(f => Boolean(f.date));
+          if (firstKnownIdx !== -1) {
+            const baseIso = newFechas[firstKnownIdx].date;
+            newFechas.forEach((f, idx) => {
+              if (!f.date) {
+                f.date = addDaysToIso(baseIso, idx - firstKnownIdx);
+              }
+            });
+          }
+
+          // Configurar columnas por defecto para NOMBRE y CEDULA si no tenían encabezado explícito
+          if (nameColIdx === -1) nameColIdx = 0;
+          if (idColIdx === -1 && startCol >= 2) idColIdx = 1;
+
+          // 3. Extraer TODOS los técnicos sin detenerse por espacios o filas intermedias
+          const dataStartRow = Math.max(dayNameRowIdx, headerRowIdx) + 1;
+          const newTecnicos = [];
+
+          for (let r = dataStartRow; r < progRows.length; r++) {
+            const row = progRows[r];
+            if (!row || row.length === 0) continue;
+
+            let nombre = String(row[nameColIdx] || '').replace(/\s+/g, ' ').trim();
+            let cedula = idColIdx !== -1 ? String(row[idColIdx] || '').trim() : '';
+
+            // Si nombre y cédula vinieran invertidos en esa fila
+            if (/^\d{5,}$/.test(nombre) && cedula && !/^\d+$/.test(cedula)) {
+              const temp = nombre;
+              nombre = cedula;
+              cedula = temp;
+            }
+
+            const normName = normalizeHeaderText(nombre);
+            if (!nombre || normName === 'NOMBRE' || normName.startsWith('TOTAL') || normName.startsWith('CONVENCION') || normName.startsWith('NOTA')) {
+              continue;
+            }
+
+            const turnosList = newFechas.map(f => {
+              const cellVal = String(row[f.colIndex] || '').trim();
+              return cellVal || 'D';
+            });
+
+            newTecnicos.push({
+              nombre,
+              cedula: cedula || 'S/N',
+              turnos: turnosList
+            });
+          }
+
+          if (newTecnicos.length === 0 || newFechas.length === 0) {
+            showToast('No se encontraron registros válidos de técnicos en el Excel.', 'error');
+            return;
+          }
+
+          scheduleData = {
+            turnos: newTurnos,
+            fechas: newFechas.map(({ week, dayNum, dayName, date }) => ({ week, dayNum, dayName, date })),
+            tecnicos: newTecnicos
+          };
+
+          const sheetTitle = String((progRows[1] && progRows[1][0]) || '').trim();
+          document.getElementById('header-subtitle').textContent = sheetTitle
+            ? `${sheetTitle} • ${newTecnicos.length} técnicos`
+            : `Archivo: ${file.name} • ${newTecnicos.length} técnicos`;
+
+          document.getElementById('tech-search').value = '';
+          state.selectedTechIndex = 0;
+          initApp();
+          showToast(`Excel "${file.name}" cargado: ${newTecnicos.length} técnicos y ${newFechas.length} días.`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Error al procesar el archivo Excel. Verifica que sea un .xlsx válido.', 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') toggleModalConvenciones(false);
+    });
+
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
